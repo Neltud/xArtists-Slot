@@ -1,10 +1,15 @@
 /**
- * Slot public — EGLD · USDC. Paper progressive + bet mults.
+ * Slot public — EGLD · USDC (paper) · TRO (ESDT).
+ * BPS aligned to contracts/slot-casino: progressive 2500, house rake 1500.
+ * REAL spins stay gated in scStatus (LIVE=false, payable=false).
  */
 
-export type SlotAsset = 'EGLD' | 'USDC'
+export type SlotAsset = 'EGLD' | 'USDC' | 'TRO'
 
-export const SLOT_ASSETS: SlotAsset[] = ['EGLD', 'USDC']
+export const SLOT_ASSETS: SlotAsset[] = ['EGLD', 'USDC', 'TRO']
+
+/** Assets that settle as ESDT once the SC whitelist + payable upgrade exist. */
+export const SLOT_ESDT_ASSETS: SlotAsset[] = ['USDC', 'TRO']
 
 export const SLOT_BET_MULTS = [1, 2, 5, 10] as const
 export type SlotBetMult = (typeof SLOT_BET_MULTS)[number]
@@ -15,18 +20,23 @@ export const SLOT_BONUS = {
   winMult: 2,
 } as const
 
-export const SLOT_USER_WIN_BPS = 7000
-export const SLOT_LIA_WIN_RAKE_BPS = 3000
-export const SLOT_PROGRESSIVE_CONTRIB_BPS = 3500
+/** User keeps 85% of table wins. House rake = 1500 bps (SC house_rake_bps). */
+export const SLOT_USER_WIN_BPS = 8500
+export const SLOT_LIA_WIN_RAKE_BPS = 1500
+/** 25% of the stake feeds the progressive (SC progressive_contrib_bps). */
+export const SLOT_PROGRESSIVE_CONTRIB_BPS = 2500
 
 export const SLOT_PROGRESSIVE_SEED: Record<SlotAsset, number> = {
   EGLD: 1.0,
   USDC: 100,
+  TRO: 500,
 }
 
 export type SlotAssetConfig = {
   spinCost: number
   startBank: number
+  /** 18 for on-chain atomic display of TRO; paper UI rounds to `decimals`. */
+  esdtDecimals: number | null
   payouts: {
     line3: number
     collection: number
@@ -41,6 +51,7 @@ export const SLOT_ASSET_CONFIG: Record<SlotAsset, SlotAssetConfig> = {
   EGLD: {
     spinCost: 0.1,
     startBank: 1.5,
+    esdtDecimals: null,
     payouts: {
       line3: 0.35,
       collection: 0.08,
@@ -53,12 +64,26 @@ export const SLOT_ASSET_CONFIG: Record<SlotAsset, SlotAssetConfig> = {
   USDC: {
     spinCost: 2,
     startBank: 50,
+    esdtDecimals: 6,
     payouts: {
       line3: 7,
       collection: 1.5,
       pair: 0.5,
       diagonal: 5.5,
       grandBonus: 10,
+    },
+    decimals: 2,
+  },
+  TRO: {
+    spinCost: 50,
+    startBank: 2500,
+    esdtDecimals: 18,
+    payouts: {
+      line3: 175,
+      collection: 40,
+      pair: 15,
+      diagonal: 140,
+      grandBonus: 250,
     },
     decimals: 2,
   },
@@ -106,7 +131,7 @@ export function bonusCostFor(asset: SlotAsset, betMult: number): number {
   return roundAsset(cfg.spinCost * SLOT_BONUS.costMult * betMult, cfg.decimals)
 }
 
-const PROG_KEY = 'xartists_slot_progressive_v3'
+const PROG_KEY = 'xartists_slot_progressive_v4'
 
 export function loadProgressive(asset: SlotAsset): number {
   try {
